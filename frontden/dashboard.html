@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智慧洗衣工廠 MES 二期戰情看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --line: #30363d;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --green: #00c853;
+      --yellow: #ffab00;
+      --red: #ff1744;
+      --blue: #58a6ff;
+      --orange: #f78166;
+      --cyan: #39c5cf;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft JhengHei", "PingFang TC", Arial, sans-serif;
+      letter-spacing: 0;
+    }
+
+    .dashboard {
+      width: min(100vw, 1920px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-rows: auto auto minmax(320px, 1fr) minmax(260px, 0.75fr);
+      gap: 16px;
+    }
+
+    .topbar,
+    .card,
+    .chart-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
+    }
+
+    .topbar {
+      min-height: 72px;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 2.1vw, 38px);
+      font-weight: 800;
+    }
+
+    .status {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .status span {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 11px;
+      background: #0f1520;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      padding: 18px;
+      min-height: 132px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .card .label {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .card .value {
+      font-size: clamp(30px, 3.2vw, 58px);
+      line-height: 1;
+      font-weight: 900;
+    }
+
+    .card .hint {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .ok {
+      color: var(--green);
+    }
+
+    .warn {
+      color: var(--yellow);
+    }
+
+    .bad {
+      color: var(--red);
+    }
+
+    .main-chart {
+      padding: 18px;
+      min-height: 340px;
+    }
+
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      min-height: 260px;
+    }
+
+    .chart-panel {
+      padding: 16px;
+      min-height: 260px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      color: #dbe7f0;
+    }
+
+    .canvas-wrap {
+      min-height: 0;
+      position: relative;
+    }
+
+    .energy-list {
+      display: grid;
+      gap: 18px;
+      align-content: center;
+    }
+
+    .energy-item {
+      display: grid;
+      gap: 8px;
+    }
+
+    .energy-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .track {
+      height: 18px;
+      border-radius: 999px;
+      background: #0f1520;
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--green), var(--yellow));
+    }
+
+    @media (max-width: 1100px) {
+      .dashboard {
+        grid-template-rows: auto;
+      }
+
+      .topbar,
+      .status {
+        align-items: flex-start;
+        justify-content: flex-start;
+        flex-direction: column;
+      }
+
+      .kpi-grid,
+      .bottom-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="dashboard">
+    <section class="topbar">
+      <div>
+        <h1>智慧洗衣工廠 MES 二期戰情看板</h1>
+      </div>
+      <div class="status">
+        <span id="clock">--</span>
+        <span>每 10 秒自動刷新</span>
+        <span>展示資料：2026 年 5 月均值模擬</span>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="今日 KPI">
+      <div class="card">
+        <div class="label">今日洗滌總量</div>
+        <div class="value ok" id="washTotal">3,800 kg</div>
+        <div class="hint">日班均值 2,270kg + 夜班均值 1,530kg</div>
+      </div>
+      <div class="card">
+        <div class="label">今日摺疊總件</div>
+        <div class="value ok" id="foldTotal">9,110 件</div>
+        <div class="hint">較目標 8,900 件高 2.4%</div>
+      </div>
+      <div class="card">
+        <div class="label">當班單位耗電</div>
+        <div class="value warn" id="powerRate">0.071</div>
+        <div class="hint">基準 0.068 kWh/kg，略高需留意</div>
+      </div>
+      <div class="card">
+        <div class="label">撐開機工位均衡度</div>
+        <div class="value ok" id="balanceRate">94%</div>
+        <div class="hint">工位 1/2/3：1,820 / 1,650 / 1,780 件</div>
+      </div>
+    </section>
+
+    <section class="chart-panel main-chart">
+      <h2>每小時生產速率趨勢</h2>
+      <div class="canvas-wrap"><canvas id="hourlyChart"></canvas></div>
+    </section>
+
+    <section class="bottom-grid">
+      <section class="chart-panel">
+        <h2>本週日班 vs 夜班洗滌量</h2>
+        <div class="canvas-wrap"><canvas id="shiftChart"></canvas></div>
+      </section>
+      <section class="chart-panel">
+        <h2>撐開機三工位即時件數</h2>
+        <div class="canvas-wrap"><canvas id="stationChart"></canvas></div>
+      </section>
+      <section class="chart-panel">
+        <h2>今日電/水耗用 vs 基準線</h2>
+        <div class="energy-list">
+          <div class="energy-item">
+            <div class="energy-row"><strong>單位耗電</strong><span>0.071 / 0.068 kWh/kg</span></div>
+            <div class="track"><div class="fill" style="width: 104%; background: linear-gradient(90deg, var(--yellow), var(--red));"></div></div>
+          </div>
+          <div class="energy-item">
+            <div class="energy-row"><strong>單位耗水</strong><span>0.0121 / 0.0123 m³/kg</span></div>
+            <div class="track"><div class="fill" style="width: 98%;"></div></div>
+          </div>
+          <div class="energy-item">
+            <div class="energy-row"><strong>工位差異率</strong><span>9.6% / 10% 警示線</span></div>
+            <div class="track"><div class="fill" style="width: 96%;"></div></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    Chart.defaults.color = "#8b949e";
+    Chart.defaults.borderColor = "#30363d";
+    Chart.defaults.font.family = "'Microsoft JhengHei', 'PingFang TC', Arial, sans-serif";
+
+    const hours = ["08", "09", "10", "11", "12", "13", "14", "15", "16", "17"];
+    const actual = [280, 690, 1040, 1390, 1690, 2110, 2470, 2890, 3330, 3800];
+    const target = hours.map((_, index) => Math.round(3800 / (hours.length - 1) * index));
+
+    const linePointColors = actual.map((value, index) => value < target[index] ? "#ff1744" : "#58a6ff");
+
+    new Chart(document.getElementById("hourlyChart"), {
+      type: "line",
+      data: {
+        labels: hours,
+        datasets: [
+          {
+            label: "實際累計洗滌重量",
+            data: actual,
+            borderColor: "#58a6ff",
+            backgroundColor: "rgba(88, 166, 255, 0.15)",
+            pointBackgroundColor: linePointColors,
+            pointRadius: 5,
+            tension: 0.32,
+            fill: true
+          },
+          {
+            label: "目標速率線",
+            data: target,
+            borderColor: "#f78166",
+            borderDash: [8, 6],
+            pointRadius: 0,
+            tension: 0.1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "top" } },
+        scales: {
+          y: { beginAtZero: true, ticks: { callback: (value) => `${value}kg` } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+
+    new Chart(document.getElementById("shiftChart"), {
+      type: "bar",
+      data: {
+        labels: ["一", "二", "三", "四", "五", "六", "日"],
+        datasets: [
+          { label: "日班", data: [2260, 2410, 2185, 2350, 2290, 2140, 2280], backgroundColor: "#58a6ff" },
+          { label: "夜班", data: [1520, 1605, 1460, 1585, 1490, 1395, 1550], backgroundColor: "#f78166" }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "top" } },
+        scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+      }
+    });
+
+    new Chart(document.getElementById("stationChart"), {
+      type: "bar",
+      data: {
+        labels: ["工位1", "工位2", "工位3"],
+        datasets: [
+          { label: "件數", data: [1820, 1650, 1780], backgroundColor: ["#00c853", "#ffab00", "#39c5cf"] }
+        ]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true }, y: { grid: { display: false } } }
+      }
+    });
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clock").textContent = now.toLocaleString("zh-TW", { hour12: false });
+    }
+
+    function pulseValues() {
+      const seconds = new Date().getSeconds();
+      const offset = Math.round(Math.sin(seconds / 10) * 24);
+      document.getElementById("washTotal").textContent = `${(3800 + offset).toLocaleString("zh-TW")} kg`;
+      document.getElementById("foldTotal").textContent = `${(9110 + offset * 2).toLocaleString("zh-TW")} 件`;
+    }
+
+    updateClock();
+    pulseValues();
+    setInterval(() => {
+      updateClock();
+      pulseValues();
+    }, 10000);
+  </script>
+</body>
+</html>

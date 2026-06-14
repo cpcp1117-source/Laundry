@@ -1,0 +1,19 @@
+# API 金鑰（絕對不能上傳）
+.env
+agent/.env
+
+# 執行時暫存
+logs/
+inbox/
+outbox/
+pending_tasks.json
+agent/logs/
+agent/inbox/
+agent/outbox/
+
+# Python
+__pycache__/
+*.pyc
+
+# 應用程式資料夾
+.antigravity-ide/

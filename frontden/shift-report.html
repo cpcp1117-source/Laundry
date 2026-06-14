@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MES二期 — 班別生產效率報表</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --line: #30363d;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --green: #00c853;
+      --yellow: #ffab00;
+      --red: #ff1744;
+      --blue: #58a6ff;
+      --orange: #f78166;
+      --input: #0f1520;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft JhengHei", "PingFang TC", Arial, sans-serif;
+      letter-spacing: 0;
+    }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      gap: 16px;
+    }
+
+    header,
+    .query,
+    .panel,
+    .compare-card,
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18);
+    }
+
+    header {
+      padding: 18px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 3vw, 36px);
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    .query {
+      padding: 14px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(160px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    input,
+    select,
+    button {
+      width: 100%;
+      min-height: 40px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--input);
+      color: var(--text);
+      padding: 8px 10px;
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: #1f6feb;
+      border-color: #1f6feb;
+      font-weight: 800;
+    }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .panel {
+      padding: 16px;
+      min-height: 330px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      min-height: 0;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(160px, 1fr));
+      gap: 12px;
+    }
+
+    .compare-card {
+      padding: 16px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .compare-card span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .compare-card strong {
+      font-size: 26px;
+    }
+
+    .compare-card small {
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .table-wrap {
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 1120px;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid var(--line);
+      padding: 10px 12px;
+      text-align: right;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: #111822;
+      color: #dbe7f0;
+      z-index: 1;
+    }
+
+    th:first-child,
+    td:first-child,
+    th:nth-child(2),
+    td:nth-child(2),
+    th:last-child,
+    td:last-child {
+      text-align: left;
+    }
+
+    tbody tr:hover {
+      background: #111822;
+    }
+
+    .scroll {
+      max-height: 430px;
+      overflow: auto;
+    }
+
+    .ok {
+      color: var(--green);
+      font-weight: 800;
+    }
+
+    .warn {
+      color: var(--yellow);
+      font-weight: 800;
+    }
+
+    @media (max-width: 980px) {
+      header,
+      .query {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+      }
+
+      header {
+        flex-direction: column;
+      }
+
+      .chart-grid,
+      .compare-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>班別生產效率報表</h1>
+        <p class="sub">2026 年 5 月完整 31 天模擬資料，支援日期範圍與班別篩選。</p>
+      </div>
+      <p class="sub">基準：單位耗電 0.068 kWh/kg，單位耗水 0.0123 m³/kg</p>
+    </header>
+
+    <section class="query" aria-label="查詢條件">
+      <label>
+        開始日期
+        <input id="startDate" type="date" value="2026-05-01">
+      </label>
+      <label>
+        結束日期
+        <input id="endDate" type="date" value="2026-05-31">
+      </label>
+      <label>
+        班別
+        <select id="shiftSelect">
+          <option value="全部">全部</option>
+          <option value="日班">日班</option>
+          <option value="夜班">夜班</option>
+        </select>
+      </label>
+      <button id="searchBtn" type="button">查詢</button>
+    </section>
+
+    <section class="compare-grid" aria-label="班際對比">
+      <div class="compare-card">
+        <span>平均洗滌量</span>
+        <strong id="avgWash">--</strong>
+        <small>日班 vs 夜班，以目前篩選資料計算</small>
+      </div>
+      <div class="compare-card">
+        <span>平均件數</span>
+        <strong id="avgPieces">--</strong>
+        <small>摺疊件數 + 撐開件數合計平均</small>
+      </div>
+      <div class="compare-card">
+        <span>平均能耗效率</span>
+        <strong id="avgPower">--</strong>
+        <small>單位耗電越低越好，超過基準顯示警示</small>
+      </div>
+    </section>
+
+    <section class="chart-grid">
+      <div class="panel">
+        <h2>洗滌重量趨勢</h2>
+        <div class="canvas-wrap"><canvas id="washChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>單位耗電趨勢</h2>
+        <div class="canvas-wrap"><canvas id="powerChart"></canvas></div>
+      </div>
+    </section>
+
+    <section class="table-wrap">
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>班別</th>
+              <th>洗滌重量(kg)</th>
+              <th>摺疊件數</th>
+              <th>撐開件數</th>
+              <th>用電(kWh)</th>
+              <th>單位耗電(kWh/kg)</th>
+              <th>用水(m³)</th>
+              <th>單位耗水(m³/kg)</th>
+              <th>效率達標</th>
+            </tr>
+          </thead>
+          <tbody id="reportBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    Chart.defaults.color = "#8b949e";
+    Chart.defaults.borderColor = "#30363d";
+    Chart.defaults.font.family = "'Microsoft JhengHei', 'PingFang TC', Arial, sans-serif";
+
+    const powerBase = 0.068;
+    const waterBase = 0.0123;
+    const warningDays = new Set(["2026-05-04-日班", "2026-05-11-夜班", "2026-05-18-日班", "2026-05-27-夜班"]);
+    const records = [];
+
+    function wave(day, shiftOffset, spread) {
+      return Math.sin((day + shiftOffset) * 1.37) * spread + Math.cos(day * 0.63) * spread * 0.45;
+    }
+
+    function makeRecord(day, shift) {
+      const date = `2026-05-${String(day).padStart(2, "0")}`;
+      const isDay = shift === "日班";
+      const washBase = isDay ? 2270 : 1530;
+      const foldBase = isDay ? 5560 : 3550;
+      const spreadBase = isDay ? 5400 : 4800;
+      const wash = Math.round(washBase * (1 + wave(day, isDay ? 0 : 2, 0.075)));
+      const fold = Math.round(foldBase * (1 + wave(day, isDay ? 1 : 3, 0.065)));
+      const spread = Math.round(spreadBase * (1 + wave(day, isDay ? 2 : 4, 0.07)));
+      const key = `${date}-${shift}`;
+      const powerRate = warningDays.has(key) ? 0.074 + (day % 3) * 0.002 : 0.064 + ((day + (isDay ? 1 : 2)) % 6) * 0.0015;
+      const waterRate = warningDays.has(key) && day % 2 === 0 ? 0.0134 : 0.0114 + ((day + (isDay ? 2 : 1)) % 5) * 0.00035;
+      const power = wash * powerRate;
+      const water = wash * waterRate;
+
+      return {
+        date,
+        shift,
+        wash,
+        fold,
+        spread,
+        power: Number(power.toFixed(1)),
+        powerRate: Number(powerRate.toFixed(4)),
+        water: Number(water.toFixed(1)),
+        waterRate: Number(waterRate.toFixed(4)),
+        ok: powerRate <= powerBase && waterRate <= waterBase
+      };
+    }
+
+    for (let day = 1; day <= 31; day += 1) {
+      records.push(makeRecord(day, "日班"));
+      records.push(makeRecord(day, "夜班"));
+    }
+
+    let washChart;
+    let powerChart;
+
+    function filterRecords() {
+      const start = document.getElementById("startDate").value;
+      const end = document.getElementById("endDate").value;
+      const shift = document.getElementById("shiftSelect").value;
+      return records.filter((item) => {
+        const matchDate = item.date >= start && item.date <= end;
+        const matchShift = shift === "全部" || item.shift === shift;
+        return matchDate && matchShift;
+      });
+    }
+
+    function groupedByDate(data, shift) {
+      return data.filter((item) => item.shift === shift);
+    }
+
+    function updateCards(data) {
+      const dayRows = groupedByDate(data, "日班");
+      const nightRows = groupedByDate(data, "夜班");
+      const avg = (rows, field) => rows.length ? rows.reduce((sum, row) => sum + row[field], 0) / rows.length : 0;
+      const dayWash = avg(dayRows, "wash");
+      const nightWash = avg(nightRows, "wash");
+      const dayPieces = avg(dayRows, "fold") + avg(dayRows, "spread");
+      const nightPieces = avg(nightRows, "fold") + avg(nightRows, "spread");
+      const avgPower = avg(data, "powerRate");
+
+      document.getElementById("avgWash").textContent = `${Math.round(dayWash).toLocaleString("zh-TW")} / ${Math.round(nightWash).toLocaleString("zh-TW")} kg`;
+      document.getElementById("avgPieces").textContent = `${Math.round(dayPieces).toLocaleString("zh-TW")} / ${Math.round(nightPieces).toLocaleString("zh-TW")} 件`;
+      document.getElementById("avgPower").textContent = `${avgPower.toFixed(4)} kWh/kg`;
+      document.getElementById("avgPower").style.color = avgPower > powerBase ? "#ffab00" : "#00c853";
+    }
+
+    function renderTable(data) {
+      const body = document.getElementById("reportBody");
+      body.innerHTML = data.map((item) => `
+        <tr>
+          <td>${item.date}</td>
+          <td>${item.shift}</td>
+          <td>${item.wash.toLocaleString("zh-TW")}</td>
+          <td>${item.fold.toLocaleString("zh-TW")}</td>
+          <td>${item.spread.toLocaleString("zh-TW")}</td>
+          <td>${item.power.toLocaleString("zh-TW")}</td>
+          <td>${item.powerRate.toFixed(4)}</td>
+          <td>${item.water.toLocaleString("zh-TW")}</td>
+          <td>${item.waterRate.toFixed(4)}</td>
+          <td class="${item.ok ? "ok" : "warn"}">${item.ok ? "✅ 達標" : "⚠️ 警示"}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderCharts(data) {
+      const dayRows = groupedByDate(data, "日班");
+      const nightRows = groupedByDate(data, "夜班");
+      const labels = [...new Set(data.map((item) => item.date.slice(5)))];
+      const dayByDate = Object.fromEntries(dayRows.map((item) => [item.date.slice(5), item]));
+      const nightByDate = Object.fromEntries(nightRows.map((item) => [item.date.slice(5), item]));
+
+      const washData = {
+        labels,
+        datasets: [
+          { label: "日班", data: labels.map((label) => dayByDate[label]?.wash ?? null), borderColor: "#58a6ff", backgroundColor: "rgba(88,166,255,0.14)", tension: 0.28 },
+          { label: "夜班", data: labels.map((label) => nightByDate[label]?.wash ?? null), borderColor: "#f78166", backgroundColor: "rgba(247,129,102,0.14)", tension: 0.28 }
+        ]
+      };
+
+      const powerData = {
+        labels,
+        datasets: [
+          { label: "日班", data: labels.map((label) => dayByDate[label]?.powerRate ?? null), borderColor: "#58a6ff", tension: 0.28 },
+          { label: "夜班", data: labels.map((label) => nightByDate[label]?.powerRate ?? null), borderColor: "#f78166", tension: 0.28 },
+          { label: "基準線 0.068", data: labels.map(() => powerBase), borderColor: "#ffab00", borderDash: [8, 6], pointRadius: 0 }
+        ]
+      };
+
+      if (washChart) washChart.destroy();
+      if (powerChart) powerChart.destroy();
+
+      washChart = new Chart(document.getElementById("washChart"), {
+        type: "line",
+        data: washData,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top" } },
+          scales: { y: { beginAtZero: false }, x: { grid: { display: false } } }
+        }
+      });
+
+      powerChart = new Chart(document.getElementById("powerChart"), {
+        type: "line",
+        data: powerData,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top" } },
+          scales: { y: { beginAtZero: false, suggestedMax: 0.08 }, x: { grid: { display: false } } }
+        }
+      });
+    }
+
+    function query() {
+      const data = filterRecords();
+      updateCards(data);
+      renderCharts(data);
+      renderTable(data);
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", query);
+    query();
+  </script>
+</body>
+</html>
